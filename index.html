@@ -4233,11 +4233,14 @@ addEventListener("hashchange",route);
 let saved="101";try{saved=localStorage.getItem("mraya-course")||"101"}catch(e){}
 setCourse(saved);route();
 /* ======================= مساعد مرايا (محادثة) ======================= */
-const AI={open:false,turns:[],busy:false,ctl:null,idx:null,sample:undefined,scope:"cur"};
+/* عنوان الخادم الوسيط (Cloudflare Worker) — يُملأ بعد إنشائه */
+const AI_ENDPOINT="";
+const AI={open:false,busy:false,ctl:null,idx:null,sample:undefined,scope:"cur",kb:null,kbP:null};
+function aiLoadKB(){if(AI.kbP)return AI.kbP;AI.kbP=fetch("support/kb.json").then(r=>r.ok?r.json():[]).then(a=>{AI.kb=Array.isArray(a)?a:[];AI.idx=null;return AI.kb}).catch(()=>{AI.kb=[];return AI.kb});return AI.kbP}
 const aiEsc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const aiTxt=h=>String(h||"").replace(/<(br|\/p|\/li|\/tr|\/h\d|\/div)[^>]*>/gi,"\n").replace(/<\/t[dh]>/gi," · ").replace(/<[^>]+>/g," ").replace(/&nbsp;/g," ").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/[ \t]+/g," ").replace(/\s*\n\s*/g,"\n").trim();
 const aiNorm=s=>String(s||"").replace(/[\u064B-\u065F\u0670\u0640]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ى/g,"ي").replace(/ة/g,"ه").replace(/ؤ/g,"و").replace(/ئ/g,"ي");
-const AI_STOP=new Set("في من على الى إلى عن مع ما ماذا هل كيف لماذا متى اين أين هو هي هم ان أن إن او أو ثم التي الذي الذين هذا هذه ذلك تلك كان كانت يكون لا لم لن قد كل بعض اي أي عند بين حتى اذا إذا لو منه فيه به لها له الدرس النص اشرح وضح وضّح بين بيّن اذكر عرف عرّف ارجو أرجو اريد أريد ممكن يا عن شيء".split(" ").map(aiNorm));
+const AI_STOP=new Set("في من على الى إلى عن مع ما ماذا هل كيف لماذا متى اين أين هو هي هم ان أن إن او أو ثم التي الذي الذين هذا هذه ذلك تلك كان كانت يكون لا لم لن قد كل بعض اي أي عند بين حتى اذا إذا لو منه فيه به لها له الدرس النص اشرح وضح وضّح بين بيّن اذكر عرف عرّف ارجو أرجو اريد أريد ممكن يا عن شيء أعطني اعطني أعطيني هات سؤال أسئلة اسئلة سؤالا مثال أمثلة امثلة لخص لخّص شرح اشرحي ساعدني لو سمحت من فضلك عن ما هي ما هو امتحان الامتحان امتحانات اختبار".split(" ").map(aiNorm));
 function aiStem(w){let t=w;for(const p of["وال","بال","كال","فال","لل","ال"]){if(t.startsWith(p)&&t.length-p.length>=3){t=t.slice(p.length);break}}
  if(t.length>=5&&/^[وفبلك]/.test(t))t=t.slice(1);
  for(const x of["كما","هما","ات","ون","ين","ان","ها","هم","هن","يه","ه","ي"]){if(t.endsWith(x)&&t.length-x.length>=3){t=t.slice(0,-x.length);break}}return t}
@@ -4248,17 +4251,30 @@ function aiBuild(){const docs=[];
    (ls.sections||[]).forEach(s=>{const body=aiTxt(s[1]);if(body.length>20)docs.push({c,kind:"sec",title:s[0],where,h:"#lesson-"+k,text:body})});
    (ls.vocab||[]).forEach(v=>{if(v[0]&&v[2])docs.push({c,kind:"voc",title:v[0],where,h:"#lesson-"+k,w:v[0],r:String(v[1]||"").trim(),m:String(v[2]),text:`${v[0]}${v[1]&&v[1]!=="—"?` (الجذر: ${v[1]})`:""}: ${v[2]}`})});
    (ls.quiz||[]).forEach(q=>{if(q.q&&q.o)docs.push({c,kind:"quiz",title:"سؤال من الدرس",where,h:"#lesson-"+k,text:`${q.q} الإجابة: ${q.o[q.a]}.${q.e?" "+q.e:""}`})})}
-  const PP=co.POEMS||{};for(const pk in PP){const p=PP[pk];(p.v||[]).forEach(v=>{if(v[0]&&v[2])docs.push({c,kind:"verse",title:`${p.title}${p.poet?" — "+p.poet:""}`,where:`${co.code} · ${p.title}`,h:"#hifz",pk,text:`${v[0]} ... ${v[1]||""}\nالشرح: ${aiTxt(v[2])}`})})}
+  const PP=co.POEMS||{};for(const pk in PP){const p=PP[pk];const vv=p.v||[];
+   vv.forEach((v,n)=>{if(v[0]&&v[2])docs.push({c,kind:"verse",title:`${p.title} — البيت ${AR(n+1)}`,where:`${co.code} · ${p.title}`,h:"#hifz",pk,n:n+1,text:`البيت ${AR(n+1)} من «${p.title}» (${p.poet||""}):\n${v[0]} ... ${v[1]||""}\nالشرح: ${aiTxt(v[2])}`})});
+   if(vv.length)docs.push({c,kind:"poem",title:`${p.title} (الأبيات مرقّمة)`,where:`${co.code} · ${p.title}`,h:"#hifz",pk,text:`قصيدة «${p.title}» لـ${p.poet||""}، أبياتها مرقّمة:\n`+vv.map((v,n)=>{const pt=p.parts&&p.parts[n+1]?`[${p.parts[n+1]}]\n`:"";return `${pt}${AR(n+1)}) ${v[0]} ... ${v[1]||""}`}).join("\n")})}
   (FINQ[c]||[]).forEach(r=>docs.push({c,kind:"final",title:r[1],where:`${co.code} · ${r[0]?"امتحان "+r[0]:"الاختبارات النهائية"}`,h:"#daam",text:`${r[2]} الإجابة النموذجية: ${r[3]}.${r[7]?" "+r[7]:""}`}))}
+ (AI.kb||[]).forEach(k=>{if(!k.x)return;const co=COURSES[k.c];docs.push({c:k.c||"",kind:"kb",title:k.t+(k.p?` (${k.p})`:""),where:`${co?co.code+" · ":""}دعم التعلم`,h:"#daam",text:k.x})});
  const df={};docs.forEach(d=>{d.tk=aiToks(d.title+" "+d.text);d.tt=new Set(aiToks(d.title));d.tf={};d.tk.forEach(t=>d.tf[t]=(d.tf[t]||0)+1);Object.keys(d.tf).forEach(t=>df[t]=(df[t]||0)+1)});
  const avg=docs.reduce((a,d)=>a+d.tk.length,0)/Math.max(1,docs.length);return {docs,df,N:docs.length,avg}}
 function aiSearch(q,n,scope,minCov){if(!AI.idx)AI.idx=aiBuild();const I=AI.idx,qt=[...new Set(aiToks(q))];if(!qt.length)return [];const nq=aiNorm(q);scope=scope||AI.scope;
  const IDF=t=>Math.log(1+(I.N-(I.df[t]||0)+.5)/((I.df[t]||0)+.5)),tot=qt.reduce((a,t)=>a+IDF(t),0),verseQ=/(بيت|ابيات|شطر|قصيده)/.test(nq);
- const res=[];for(const d of I.docs){if(scope==="cur"&&d.c!==CUR)continue;let s=0,hit=0,cov=0;
+ const res=[];for(const d of I.docs){if(scope==="cur"&&d.c&&d.c!==CUR)continue;let s=0,hit=0,cov=0;
   for(const t of qt){const f=d.tf[t];if(!f)continue;hit++;const idf=IDF(t);cov+=idf;s+=idf*(f*2.2)/(f+1.2*(.25+.75*d.tk.length/I.avg));if(d.tt.has(t))s+=idf*.8}
   if(!s||cov/tot<(minCov||.6)||(minCov&&qt.length>1&&hit<2))continue;s*=.6+.4*hit/qt.length;if(verseQ&&d.kind==="verse")s*=1.6;if(d.kind==="voc"&&nq.includes(aiNorm(d.w)))s*=1.8;if(d.c===CUR)s*=1.25;res.push({d,s})}
  return res.sort((a,b)=>b.s-a.s).slice(0,n||6)}
-function aiFind(q){let r=aiSearch(q,8);if(r.length||AI.scope!=="cur")return r;r=aiSearch(q,8,"cur",.4);if(r.length)return r;r=aiSearch(q,8,"all");r.alt=r.length>0;return r}
+const AI_ORD={"الاول":1,"الثاني":2,"الثالث":3,"الرابع":4,"الخامس":5,"السادس":6,"السابع":7,"الثامن":8,"التاسع":9,"العاشر":10,"الحادي عشر":11,"الثاني عشر":12,"الثالث عشر":13,"الرابع عشر":14,"الخامس عشر":15,"السادس عشر":16,"السابع عشر":17,"الثامن عشر":18,"التاسع عشر":19,"العشرين":20,"الاخير":-1};
+function aiVerseRef(q){if(!AI.idx)AI.idx=aiBuild();const nq=aiNorm(q).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d));
+ const poems=AI.idx.docs.filter(d=>d.kind==="poem");let best=null,bs=0;
+ for(const p of poems){const tt=aiToks(p.title.replace(/\(.*\)/,""));const qt=new Set(aiToks(q));const m=tt.filter(t=>qt.has(t)).length;const poet=aiNorm(p.text.split("لـ")[1]||"").split("،")[0];let s=m/Math.max(1,tt.length);if(poet&&poet.length>3&&nq.includes(poet.trim().split(" ").slice(-1)[0]))s+=.5;if(p.c===CUR)s+=.1;if(s>bs){bs=s;best=p}}
+ if(!best||bs<.5)return null;let n=null;const mm=nq.match(/(?:البيت|بيت|الشطر)\s*(?:رقم\s*)?(\d{1,2})/);if(mm)n=+mm[1];
+ if(n==null){const ks=Object.keys(AI_ORD).sort((a,b)=>b.length-a.length);for(const k of ks){if(new RegExp("(البيت|بيت)\\s+"+k+"(\\s|$|[؟?.,،])").test(nq)){n=AI_ORD[k];break}}}
+ return {poem:best,n}}
+function aiFind(q){const vr=aiVerseRef(q);if(vr){const vs=AI.idx.docs.filter(d=>d.kind==="verse"&&d.c===vr.poem.c&&d.pk===vr.poem.pk);let n=vr.n;if(n===-1)n=vs.length;
+  const out=[{d:vr.poem,s:99}];const v=n?vs.find(d=>d.n===n):null;if(v)out.unshift({d:v,s:100});const strip=new Set(aiToks(vr.poem.title.replace(/\(.*\)/,"")+" البيت بيت الابيات رقم "+Object.keys(AI_ORD).join(" ")));const q2=aiToks(q).filter(t=>!strip.has(t)).join(" ");
+  const rest=(q2?aiSearch(q2,6,undefined,.5):[]).filter(o=>o.d!==v&&o.d!==vr.poem);const res=out.concat(rest).slice(0,8);res.vr={...vr,n,v};return res}
+ let r=aiSearch(q,8);if(r.length||AI.scope!=="cur")return r;r=aiSearch(q,8,"cur",.4);if(r.length)return r;r=aiSearch(q,8,"all");r.alt=r.length>0;return r}
 function aiBest(text,q){const qt=new Set(aiToks(q));const ss=text.split(/(?<=[.؟!؛:])\s+|\n/).map(x=>x.trim()).filter(x=>x.length>12);
  const sc=ss.map((x,i)=>({x,i,s:aiToks(x).filter(t=>qt.has(t)).length}));const top=sc.filter(o=>o.s).sort((a,b)=>b.s-a.s).slice(0,3).sort((a,b)=>a.i-b.i);
  let out=(top.length?top:sc.slice(0,2)).map(o=>o.x).join(" ");if(out.length>520)out=out.slice(0,500).replace(/\s\S*$/,"")+"…";return out}
@@ -4266,7 +4282,8 @@ function aiBest(text,q){const qt=new Set(aiToks(q));const ss=text.split(/(?<=[.�
 function aiLocal(q){const nq=aiNorm(q).trim();
  if(/^(السلام|مرحب|اهلا|هلا|صباح|مساء)/.test(nq))return {text:"أهلًا بك! أنا مساعد «مرايا التعلم الذاتي». اسألني عن درس أو بيت أو كلمة أو قاعدة من مقرر "+C().code+"، وسأبحث لك في محتوى المنصة.",src:[]};
  if(/(من انت|ماذا تستطيع|كيف استخدم)/.test(nq))return {text:"أبحث في محتوى المنصة نفسه: شروح الدروس، ومعجم المفردات، وشروح الأبيات، وأسئلة الدروس، وأسئلة الاختبارات النهائية. اكتب سؤالك بكلمات من الدرس، مثل: «ما مؤشرات السيرة الذاتية؟» أو «ما معنى الكلكل؟».",src:[]};
- let r=aiFind(q),pre="";if(r.alt){if(r.length)pre=`لم أجد هذا في مقرر ${C().code}، لكنه في ${[...new Set(r.slice(0,3).map(o=>COURSES[o.d.c].code))].join(" و")}:\n\n`}
+ let r=aiFind(q),pre="";if(r.vr){const {v,n,poem}=r.vr;if(v)return {text:`${v.text}${r.length>2?"\n\nللمزيد انظر المصادر أدناه.":""}`,src:[v,poem]};if(n)return {text:`لم أجد البيت رقم ${AR(n)} في «${poem.title.replace(/ \(.*\)/,"")}» على المنصة. هذه أبيات القصيدة مرقّمة:\n\n${poem.text.split("\n").slice(1,12).join("\n")}`,src:[poem]}}
+ if(r.alt){if(r.length)pre=`لم أجد هذا في مقرر ${C().code}، لكنه في ${[...new Set(r.slice(0,3).map(o=>COURSES[o.d.c].code))].join(" و")}:\n\n`}
  if(!r.length)return {text:"لم أجد في محتوى المنصة ما يجيب عن سؤالك. أنا أجيب عن دروس مقررات اللغة العربية فقط؛ جرّب كلمات أخرى من الدرس.",src:[]};
  const vm=/(معني|معنى|مرادف|جذر)/.test(nq);const voc=r.filter(o=>o.d.kind==="voc");
  if(vm&&voc.length&&!pre){const v=voc[0].d;return {text:`«${v.w}»${v.r&&v.r!=="—"?` (الجذر: ${v.r})`:""}: ${v.m}`,src:[v]}}
@@ -4274,13 +4291,15 @@ function aiLocal(q){const nq=aiNorm(q).trim();
  const parts=pick.map(o=>{const d=o.d;if(d.kind==="verse"){const [b,e]=d.text.split("\nالشرح: ");return `من «${d.title}»: ${b}\n${e}`}if(d.kind==="voc")return d.text;if(d.kind==="sec")return `${d.title}: ${aiBest(d.text,q)}`;return d.text});
  return {text:(pre||(pick.length>1?"هذا ما وجدته في محتوى المنصة:\n\n":""))+parts.join("\n\n"),src:pick.map(o=>o.d)}}
 /* إجابة بالذكاء الاصطناعي من المحتوى (داخل Claude فقط) */
-function aiPrompt(q,hits){const ctx=hits.map((o,i)=>`[${i+1}] (${o.d.where} — ${o.d.title})\n${o.d.text.slice(0,1100)}`).join("\n\n");
+function aiPrompt(q,hits){const ctx=hits.map((o,i)=>`[${i+1}] (${o.d.where} — ${o.d.title})\n${o.d.text.slice(0,o.d.kind==="poem"?3500:1500)}`).join("\n\n");
  return `أنت «مساعد مرايا»، مساعد تعليمي في منصة «مرايا التعلم الذاتي» لمقررات اللغة العربية في المرحلة الثانوية بالبحرين. المقرر الذي يدرسه الطالب الآن: ${C().code}.
 قواعدك:
 - أجب بالعربية الفصحى السهلة، بإيجاز ووضوح (فقرة إلى ثلاث فقرات قصيرة، أو نقاط قصيرة مسبوقة بشرطة).
 - اعتمد فقط على المقتطفات المرقّمة من محتوى المنصة أدناه. لا تضف معلومات من خارجها.
 - إن لم تكفِ المقتطفات للإجابة فقل بوضوح إن المنصة لا تتناول ذلك، واقترح على الطالب البحث بكلمات أخرى.
 - اذكر رقم المقتطف الذي اعتمدت عليه بين معقوفين مثل [١] أو [2].
+- إذا سأل الطالب عن بيت برقمه فاعتمد على ترقيم الأبيات في المقتطفات.
+- بعض المقتطفات منقولة من صفحات ممسوحة ضوئيًّا وقد تحوي أخطاء في الحروف؛ افهم المقصود ولا تنقل الأخطاء.
 - لا تحلّ واجبًا أو امتحانًا كاملًا بالنيابة عن الطالب؛ اشرح الفكرة وساعده على الوصول إلى الإجابة.
 - لا تستعمل تنسيق Markdown (لا نجوم ولا عناوين).
 
@@ -4289,7 +4308,7 @@ ${ctx||"(لم يُعثر على مقتطفات مناسبة)"}
 
 سؤال الطالب: ${q}`}
 async function aiUse(){if(AI.sample!==undefined)return AI.sample;AI.sample=null;try{if(window.claude&&claude.use){AI.sample=await claude.use("sample")}}catch(e){AI.sample=null}aiMode();return AI.sample}
-function aiMode(){const m=document.querySelector("#ai-mode");if(m)m.textContent=AI.sample?"ذكاء اصطناعي يجيب من محتوى المنصة":"إجابات من محتوى المنصة مباشرة"}
+function aiMode(){const m=document.querySelector("#ai-mode");if(m)m.textContent=(AI_ENDPOINT||AI.sample)?"ذكاء اصطناعي يجيب من محتوى المنصة":"إجابات من محتوى المنصة مباشرة"}
 /* الواجهة */
 function aiUI(){if(document.querySelector("#ai-fab"))return;
  const fab=document.createElement("button");fab.id="ai-fab";fab.className="ai-fab";fab.type="button";fab.setAttribute("aria-label","اسأل مساعد مرايا");fab.innerHTML=`<span>💬</span><b>اسأل مرايا</b>`;
@@ -4312,7 +4331,7 @@ function aiChips(){const LL=L,ks=Object.keys(LL).filter(k=>!LL[k].pending);const
  const pk=Object.keys(POEMS)[0];if(pk&&POEMS[pk].v&&POEMS[pk].v[0])out.push(`اشرح بيت «${POEMS[pk].v[0][0].replace(/[\u064B-\u0652]/g,"")}»`);
  const g=ks.map(k=>LL[k]).find(x=>x.type&&x.type!=="lit"&&x.title);if(g)out.push(`لخّص قاعدة «${g.title}»`);return out.slice(0,4)}
 function aiToggle(on){AI.open=on;const p=document.querySelector("#ai-pan"),f=document.querySelector("#ai-fab");p.hidden=!on;f.classList.toggle("on",on);document.body.classList.toggle("ai-on",on);
- if(on){const log=p.querySelector("#ai-log");if(!log.children.length)aiHello();p.querySelector("#ai-q").focus()}else f.focus()}
+ if(on){aiLoadKB();const log=p.querySelector("#ai-log");if(!log.children.length)aiHello();p.querySelector("#ai-q").focus()}else f.focus()}
 function aiHello(){const log=document.querySelector("#ai-log");const d=document.createElement("div");d.className="ai-msg bot";
  d.innerHTML=`<p>أهلًا بك! اسألني عن أي درس أو بيت أو كلمة أو قاعدة في مقرر <b>${aiEsc(C().code)}</b>، وسأجيبك من محتوى المنصة.</p><div class="ai-chips">${aiChips().map(c=>`<button type="button" class="ai-chip">${aiEsc(c)}</button>`).join("")}</div>`;
  log.append(d);d.querySelectorAll(".ai-chip").forEach(b=>b.onclick=()=>aiAsk(b.textContent))}
@@ -4321,19 +4340,28 @@ function aiSources(d,src){if(!src||!src.length)return;const seen=new Set(),box=d
  let n=0;src.forEach(s=>{const key=s.c+s.h+(s.pk||"");if(seen.has(key+s.title))return;seen.add(key+s.title);const i=n++;const b=document.createElement("button");b.type="button";b.className="ai-go";b.textContent=`${src.length>1?"["+AR(i+1)+"] ":""}${s.where}${s.kind==="sec"?" ← "+s.title:""}`;b.onclick=()=>aiGo(s);box.append(b)});d.append(box)}
 function aiGo(s){if(s.c!==CUR){setCourse(s.c);try{localStorage.setItem("mraya-course",s.c)}catch(e){}}if(s.pk&&typeof hz==="object")hz.poem=s.pk;
  if(location.hash===s.h)route();else location.hash=s.h;if(matchMedia("(max-width:700px)").matches)aiToggle(false)}
+async function aiRemote(q,hits,signal){const ctx=hits.slice(0,8).map(o=>({where:`${o.d.where} — ${o.d.title}`,text:o.d.text.slice(0,o.d.kind==="poem"?3500:1500)}));
+ const r=await fetch(AI_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({q,course:C().code,ctx}),signal});
+ let j={};try{j=await r.json()}catch(e){}if(!r.ok||!j.text)throw {code:j.error||("http_"+r.status)};return j.text}
+function aiBusy(on){AI.busy=on;const send=document.querySelector("#ai-send");send.textContent=on?"■":"↑";send.setAttribute("aria-label",on?"إيقاف":"إرسال")}
 async function aiAsk(q){q=String(q||"").trim();if(!q||AI.busy)return;const ta=document.querySelector("#ai-q");ta.value="";ta.style.height="auto";
- aiBubble("me",q);const hits=aiFind(q);const sm=await aiUse();
- if(!sm){const a=aiLocal(q);const d=aiBubble("bot",a.text);aiSources(d,a.src);AI.turns.push({role:"user",content:q},{role:"assistant",content:a.text});return}
- AI.busy=true;const send=document.querySelector("#ai-send");send.textContent="■";send.setAttribute("aria-label","إيقاف");
- const d=aiBubble("bot","");const p=d.querySelector("p");p.classList.add("think");p.textContent="يبحث في المنصة ويكتب…";
- AI.ctl=new AbortController();const hist=AI.turns.slice(-6);
- try{const {text,truncated}=await sm([...hist,{role:"user",content:aiPrompt(q,hits)}],{cache:false,signal:AI.ctl.signal,onText:({text})=>{p.classList.remove("think");p.textContent=text;const l=document.querySelector("#ai-log");l.scrollTop=l.scrollHeight}});
-  p.classList.remove("think");p.textContent=text+(truncated?"\n(انقطعت الإجابة؛ اطلب جزءًا أصغر.)":"");aiSources(d,hits.slice(0,5).map(o=>o.d));AI.turns.push({role:"user",content:q},{role:"assistant",content:text})}
- catch(e){p.classList.remove("think");const code=e&&e.code;
-  if(["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed"].includes(code)){AI.sample=null;aiMode();const a=aiLocal(q);p.textContent=a.text;aiSources(d,a.src)}
-  else if(code==="cancelled"){p.textContent=(e.text||"")+(e.text?"\n":"")+"(أوقفت الإجابة.)"}
-  else{const a=aiLocal(q);p.textContent=(code==="rate_limited"?"المساعد الذكي مشغول الآن، فهذه إجابة من المحتوى مباشرة:\n\n":"تعذّر الاتصال بالمساعد الذكي، فهذه إجابة من المحتوى مباشرة:\n\n")+a.text;aiSources(d,a.src)}}
- finally{AI.busy=false;AI.ctl=null;send.textContent="↑";send.setAttribute("aria-label","إرسال");document.querySelector("#ai-log").scrollTop=1e9}}
+ aiBubble("me",q);
+ if(!AI.kb){await Promise.race([aiLoadKB(),new Promise(r=>setTimeout(r,4000))])}
+ const hits=aiFind(q);const sm=AI_ENDPOINT?null:await aiUse();
+ if(!AI_ENDPOINT&&!sm){const a=aiLocal(q);const d=aiBubble("bot",a.text);aiSources(d,a.src);return}
+ aiBusy(true);const d=aiBubble("bot","");const p=d.querySelector("p");p.classList.add("think");p.textContent="يبحث في المنصة ويكتب…";
+ AI.ctl=new AbortController();const src=hits.slice(0,5).map(o=>o.d);
+ const fallback=msg=>{const a=aiLocal(q);p.textContent=msg+a.text;aiSources(d,a.src)};
+ try{
+  if(AI_ENDPOINT){const text=await aiRemote(q,hits,AI.ctl.signal);p.classList.remove("think");p.textContent=text;aiSources(d,src)}
+  else{const {text,truncated}=await sm(aiPrompt(q,hits),{cache:false,signal:AI.ctl.signal,onText:({text})=>{p.classList.remove("think");p.textContent=text;const l=document.querySelector("#ai-log");l.scrollTop=l.scrollHeight}});
+   p.classList.remove("think");p.textContent=text+(truncated?"\n(انقطعت الإجابة؛ اطلب جزءًا أصغر.)":"");aiSources(d,src)}}
+ catch(e){p.classList.remove("think");const code=(e&&e.code)||(e&&e.name==="AbortError"?"cancelled":"");
+  if(code==="cancelled"){p.textContent=(e.text||"")+(e.text?"\n":"")+"(أوقفت الإجابة.)"}
+  else if(["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed"].includes(code)){AI.sample=null;aiMode();fallback("")}
+  else if(code==="rate_limited")fallback("المساعد الذكي مشغول الآن، فهذه إجابة من المحتوى مباشرة:\n\n");
+  else fallback("تعذّر الاتصال بالمساعد الذكي، فهذه إجابة من المحتوى مباشرة:\n\n")}
+ finally{aiBusy(false);AI.ctl=null;document.querySelector("#ai-log").scrollTop=1e9}}
 try{aiUI()}catch(e){}
 
 </script>
