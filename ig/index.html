@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>منشورات اليوم · مرايا الضاد للتعلم الذاتي</title>
+<meta name="robots" content="noindex">
+<style>
+@font-face{font-family:Plex;src:url(fonts/IBMPlexSansArabic-Regular.ttf);font-weight:400}
+@font-face{font-family:Plex;src:url(fonts/IBMPlexSansArabic-Bold.ttf);font-weight:700}
+@font-face{font-family:Ruqaa;src:url(fonts/ArefRuqaa-Bold.ttf);font-weight:700}
+*{box-sizing:border-box}
+body{margin:0;font-family:Plex,Tahoma,sans-serif;background:#F4F1E8;color:#16221E}
+header{background:#1F6B4D;color:#fff;padding:20px 18px 16px}
+header h1{margin:0;font-family:Ruqaa,serif;font-size:30px;color:#FFD27A;font-weight:700}
+header p{margin:4px 0 0;font-size:15px;color:#D3E7DC}
+.dates{display:flex;gap:8px;overflow-x:auto;padding:12px 18px;background:#fff;border-bottom:1px solid #E4E0D4;position:sticky;top:0;z-index:2}
+.dates button{flex:none;font:inherit;font-size:14px;font-weight:700;border:2px solid #1F6B4D;background:#fff;color:#1F6B4D;border-radius:999px;padding:6px 14px;cursor:pointer;min-height:40px}
+.dates button[aria-pressed="true"]{background:#1F6B4D;color:#fff}
+main{max-width:720px;margin:0 auto;padding:16px 14px 40px;display:flex;flex-direction:column;gap:18px}
+.post{background:#fff;border-radius:18px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.post h2{margin:0 0 10px;font-size:18px}
+.imgs{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}
+.imgs figure{margin:0;flex:0 0 86%;scroll-snap-align:start;display:flex;flex-direction:column;gap:6px}
+.imgs figure:only-child{flex-basis:100%}
+.imgs img{width:100%;height:auto;border-radius:12px;display:block;background:#eee;aspect-ratio:4/5}
+.imgs a{font-size:14px;font-weight:700;color:#0B5F67;text-align:center;padding:8px;border:2px solid #DDF1F2;border-radius:10px;text-decoration:none;min-height:40px}
+.actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.actions button{font:inherit;font-size:15px;font-weight:700;border:0;border-radius:12px;padding:10px 16px;background:#E9A21B;color:#16221E;cursor:pointer;min-height:44px}
+details{margin-top:8px;font-size:14px}
+details pre{white-space:pre-wrap;font-family:inherit;background:#FAF8F2;border-radius:10px;padding:10px;margin:8px 0 0;line-height:1.7}
+.tip{font-size:13px;color:#4A5A54;text-align:center;margin:4px 0 0}
+.msg{text-align:center;color:#4A5A54;padding:40px 10px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#16221E;color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header><h1>مرايا الضاد للتعلم الذاتي</h1><p>منشورات إنستقرام اليومية · خمسة منشورات من محتوى المنصة</p></header>
+<nav class="dates" id="dates" aria-label="الأيام"></nav>
+<main id="list"><p class="msg">جارٍ التحميل…</p></main>
+<p class="tip">على الهاتف: اضغط مطوّلًا على الصورة واختر «حفظ الصورة»، أو استعمل زر التنزيل تحتها.</p>
+<div class="toast" id="toast" role="status"></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const AR=s=>String(s).replace(/\d/g,d=>"٠١٢٣٤٥٦٧٨٩"[d]);
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("on");setTimeout(()=>e.classList.remove("on"),1800)}
+async function copy(t){try{await navigator.clipboard.writeText(t);toast("نُسخ النص")}catch(e){const a=document.createElement("textarea");a.value=t;document.body.append(a);a.select();try{document.execCommand("copy");toast("نُسخ النص")}catch(_){toast("تعذّر النسخ")}a.remove()}}
+async function show(date){
+  document.querySelectorAll("#dates button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.d===date));
+  $("#list").innerHTML='<p class="msg">جارٍ التحميل…</p>';
+  try{
+    const m=await (await fetch(`posts/${date}/meta.json?t=${Date.now()}`)).json();
+    $("#list").innerHTML=m.posts.map((p,i)=>`<section class="post"><h2>${AR(i+1)}. ${esc(p.title)}</h2>
+      <div class="imgs">${p.files.map((f,j)=>`<figure><img src="posts/${date}/${encodeURIComponent(f)}" alt="${esc(p.title)}${p.files.length>1?" — الشريحة "+AR(j+1):""}" loading="lazy"><a href="posts/${date}/${encodeURIComponent(f)}" download="${esc(date+"-"+f)}">تنزيل${p.files.length>1?" الشريحة "+AR(j+1):" الصورة"}</a></figure>`).join("")}</div>
+      <div class="actions"><button type="button" data-i="${i}">نسخ نص المنشور</button></div>
+      <details><summary>عرض النص</summary><pre>${esc(p.caption)}</pre></details></section>`).join("");
+    document.querySelectorAll(".actions button").forEach(b=>b.onclick=()=>copy(m.posts[+b.dataset.i].caption));
+  }catch(e){$("#list").innerHTML='<p class="msg">تعذّر تحميل منشورات هذا اليوم.</p>'}
+}
+(async()=>{
+  try{
+    const idx=await (await fetch(`posts/index.json?t=${Date.now()}`)).json();
+    if(!idx.dates||!idx.dates.length){$("#list").innerHTML='<p class="msg">لا توجد منشورات بعد.</p>';return}
+    $("#dates").innerHTML=idx.dates.map((d,i)=>`<button type="button" data-d="${d}">${i===0?"الأحدث · ":""}<bdi dir="ltr">${AR(d)}</bdi></button>`).join("");
+    document.querySelectorAll("#dates button").forEach(b=>b.onclick=()=>show(b.dataset.d));
+    show(idx.dates[0]);
+  }catch(e){$("#list").innerHTML='<p class="msg">تعذّر تحميل المنشورات.</p>'}
+})();
+</script>
+</body>
+</html>

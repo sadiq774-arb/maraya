@@ -138,21 +138,20 @@ function buildDay(dateStr) {
 
 const TAGS = "#مرايا_الضاد #اللغة_العربية #البحرين #المرحلة_الثانوية #التعلم_الذاتي";
 
-async function main() {
-  const date = process.argv[2] || todayBahrain();
-  const outRoot = process.argv[3] || path.join(process.cwd(), "ig-out");
+async function generate(date, outRoot) {
   const out = path.join(outRoot, date);
   fs.mkdirSync(out, { recursive: true });
   const posts = buildDay(date);
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1080, height: 1350 } });
-  const files = [];
+  const files = [], meta = [];
   for (const p of posts) {
+    const pf = [];
     for (let i = 0; i < p.pages.length; i++) {
       let k = 1.3;
       for (;;) {
-        await page.setContent(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>${CSS}</style></head><body>${p.pages[i].replace('class="post"', `class="post" style-k="1"`)}</body></html>`, { waitUntil: "load" });
-        await page.evaluate(k => { const el = document.querySelector(".post"); el.style.setProperty("--k", k); }, k);
+        await page.setContent(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>${CSS}</style></head><body>${p.pages[i]}</body></html>`, { waitUntil: "load" });
+        await page.evaluate(k => { document.querySelector(".post").style.setProperty("--k", k); }, k);
         await page.evaluate(() => document.fonts.ready);
         const over = await page.evaluate(() => { const el = document.querySelector(".post"), sp = el.querySelector(".spacer"); return !sp || sp.getBoundingClientRect().height < 90; });
         if (!over || k <= 0.62) break;
@@ -160,13 +159,20 @@ async function main() {
       }
       const name = `${p.slug}${p.pages.length > 1 ? "-" + (i + 1) : ""}.png`;
       await (await page.$(".post")).screenshot({ path: path.join(out, name) });
-      files.push(name);
+      files.push(name); pf.push(name);
     }
+    meta.push({ slug: p.slug, title: p.slug.replace(/^\d-/, "").replace(/-/g, " "), files: pf, caption: `${p.caption}\n\nالمزيد على المنصة: ${LINK}\n${TAGS}` });
   }
   await browser.close();
-  const cap = posts.map((p, i) => `===== المنشور ${AR(i + 1)}: ${p.slug} =====\n${p.caption}\n\nالمزيد على المنصة: ${LINK}\n${TAGS}\n`).join("\n");
+  const cap = meta.map((m, i) => `===== المنشور ${AR(i + 1)}: ${m.slug} =====\n${m.caption}\n`).join("\n");
   fs.writeFileSync(path.join(out, "نصوص-المنشورات.txt"), cap, "utf8");
-  console.log(JSON.stringify({ date, out, files: files.concat(["نصوص-المنشورات.txt"]) }));
+  fs.writeFileSync(path.join(out, "meta.json"), JSON.stringify({ date, posts: meta }), "utf8");
+  return { date, out, files: files.concat(["نصوص-المنشورات.txt"]) };
+}
+async function main() {
+  const date = process.argv[2] || todayBahrain();
+  const outRoot = process.argv[3] || path.join(process.cwd(), "ig-out");
+  console.log(JSON.stringify(await generate(date, outRoot)));
 }
 if (require.main === module) main().catch(e => { console.error(e); process.exit(1); });
-module.exports = { buildDay };
+module.exports = { buildDay, generate, todayBahrain };
