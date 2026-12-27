@@ -100,7 +100,7 @@ function tQuestion({ kind, color, dark, soft, chipText, c, meta, title, q, o, qu
 function tAnswer({ color, dark, chipText, c, q, o, a, e, quote }) {
   return `<div class="post" style="background:#FFFDF7;color:#16221E">
   <div class="head"><div class="chips"><span class="chip" style="background:${color};color:#fff">الإجابة</span><span class="chip" style="background:#F1F1EC;color:${dark}">${esc(c)} · ${chipText}</span></div>
-   <h1 style="color:${dark}">(${LET[a]}) ${esc(o[a])}</h1></div>
+   <h1 style="color:${dark};font-family:Amiri,serif;line-height:1.5">(${LET[a]}) ${esc(o[a])}</h1></div>
   <div class="body">
    <div class="card" style="background:${dark};color:#fff;display:flex;flex-direction:column;gap:12px">${quote ? `<p class="verse" style="text-align:center;color:#FFD27A">${esc(quote)}</p>` : ""}<p style="font-size:calc(32px*var(--k,1));line-height:1.6;opacity:.95">${esc(q)}</p></div>
    ${e ? `<div style="border:3px solid ${color};border-radius:28px;padding:26px 32px;display:flex;flex-direction:column;gap:8px"><b style="font-size:32px;color:${dark}">التعليل</b><p style="font-size:calc(32px*var(--k,1));line-height:1.7">${esc(e)}</p></div>` : ""}
