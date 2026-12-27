@@ -17,7 +17,7 @@ const NAME = "مرايا الضاد للتعلم الذاتي";
 const AR = n => String(n).replace(/\d/g, d => "٠١٢٣٤٥٦٧٨٩"[d]);
 const esc = s => String(s == null ? "" : s).replace(/^[\s.…]+/, "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const LET = ["أ", "ب", "ج", "د"];
-const LI = n => (n || "").startsWith("ال") ? "ل" + n.slice(1) : "لـ" + n; // للخنساء / لـطرفة
+const LI = n => (n || "").startsWith("ال") ? "ل" + n.slice(1) : "ل" + n; // للخنساء / لطرفة / لعبد الله
 const clean = s => String(s || "").replace(/^[\s.…]+/, "");
 
 function todayBahrain() {
@@ -33,7 +33,7 @@ function shuffleOpts(opts, correctIdx, seed) {
   return { o: idx.map(i => opts[i]), a: idx.indexOf(correctIdx) };
 }
 
-const FONT = f => "file://" + path.join(HERE, "fonts", f);
+const FONT = f => "data:font/ttf;base64," + fs.readFileSync(path.join(HERE, "fonts", f)).toString("base64"); // مضمّنة لتعمل في أي بيئة
 const CSS = `
 @font-face{font-family:Amiri;src:url('${FONT("Amiri-Regular.ttf")}');font-weight:400}
 @font-face{font-family:Amiri;src:url('${FONT("Amiri-Bold.ttf")}');font-weight:700}
