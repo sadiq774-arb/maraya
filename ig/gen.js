@@ -62,7 +62,8 @@ h1{margin:6px 0 0;font-family:Ruqaa,Amiri,serif;font-size:calc(80px*var(--k,1));
 .foot span{font-size:26px;font-weight:600;direction:ltr}
 p{margin:0}
 `;
-const foot = `<div class="foot"><b>${NAME}</b><span>${LINK}</span></div>`;
+const IGH = "@maraya_aldad";
+const foot = `<div class="foot"><b>${NAME}</b><div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px"><span>${LINK}</span><span style="display:flex;align-items:center;gap:8px;color:#FFD27A"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFD27A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="19" height="19" rx="5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.4" cy="6.6" r="0.6" fill="#FFD27A"/></svg>${IGH}</span></div></div>`;
 const cta = (bg, fg, t = "احفظ المنشور للمراجعة، وشاركه مع زملائك") => `<div class="cta" style="background:${bg};color:${fg}">${t}</div>`;
 
 // ---------- القوالب ----------
@@ -161,7 +162,7 @@ async function generate(date, outRoot) {
       await (await page.$(".post")).screenshot({ path: path.join(out, name) });
       files.push(name); pf.push(name);
     }
-    meta.push({ slug: p.slug, title: p.slug.replace(/^\d-/, "").replace(/-/g, " "), files: pf, caption: `${p.caption}\n\nالمزيد على المنصة: ${LINK}\n${TAGS}` });
+    meta.push({ slug: p.slug, title: p.slug.replace(/^\d-/, "").replace(/-/g, " "), files: pf, caption: `${p.caption}\n\nالمزيد على المنصة: ${LINK}\nتابعنا: ${IGH}\n${TAGS}` });
   }
   await browser.close();
   const cap = meta.map((m, i) => `===== المنشور ${AR(i + 1)}: ${m.slug} =====\n${m.caption}\n`).join("\n");
