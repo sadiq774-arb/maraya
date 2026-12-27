@@ -27,6 +27,8 @@ main{max-width:720px;margin:0 auto;padding:16px 14px 40px;display:flex;flex-dire
 .imgs a{font-size:14px;font-weight:700;color:#0B5F67;text-align:center;padding:8px;border:2px solid #DDF1F2;border-radius:10px;text-decoration:none;min-height:40px}
 .actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .actions button{font:inherit;font-size:15px;font-weight:700;border:0;border-radius:12px;padding:10px 16px;background:#E9A21B;color:#16221E;cursor:pointer;min-height:44px}
+.actions button.ig{background:#C13584;color:#fff;flex:1}
+.steps{font-size:13px;color:#4A5A54;margin:8px 0 0;line-height:1.7}
 details{margin-top:8px;font-size:14px}
 details pre{white-space:pre-wrap;font-family:inherit;background:#FAF8F2;border-radius:10px;padding:10px;margin:8px 0 0;line-height:1.7}
 .tip{font-size:13px;color:#4A5A54;text-align:center;margin:4px 0 0}
@@ -39,7 +41,7 @@ details pre{white-space:pre-wrap;font-family:inherit;background:#FAF8F2;border-r
 <header><h1>مرايا الضاد للتعلم الذاتي</h1><p>منشورات إنستقرام اليومية · خمسة منشورات من محتوى المنصة</p></header>
 <nav class="dates" id="dates" aria-label="الأيام"></nav>
 <main id="list"><p class="msg">جارٍ التحميل…</p></main>
-<p class="tip">على الهاتف: اضغط مطوّلًا على الصورة واختر «حفظ الصورة»، أو استعمل زر التنزيل تحتها.</p>
+<p class="tip">زر «نشر في إنستقرام» ينسخ نص المنشور ويفتح قائمة المشاركة في هاتفك بصور المنشور؛ اختر إنستقرام ثم الصق النص.</p>
 <div class="toast" id="toast" role="status"></div>
 <script>
 const $=s=>document.querySelector(s);
@@ -54,9 +56,19 @@ async function show(date){
     const m=await (await fetch(`posts/${date}/meta.json?t=${Date.now()}`)).json();
     $("#list").innerHTML=m.posts.map((p,i)=>`<section class="post"><h2>${AR(i+1)}. ${esc(p.title)}</h2>
       <div class="imgs">${p.files.map((f,j)=>`<figure><img src="posts/${date}/${encodeURIComponent(f)}" alt="${esc(p.title)}${p.files.length>1?" — الشريحة "+AR(j+1):""}" loading="lazy"><a href="posts/${date}/${encodeURIComponent(f)}" download="${esc(date+"-"+f)}">تنزيل${p.files.length>1?" الشريحة "+AR(j+1):" الصورة"}</a></figure>`).join("")}</div>
-      <div class="actions"><button type="button" data-i="${i}">نسخ نص المنشور</button></div>
+      <div class="actions"><button type="button" class="ig" data-share="${i}">نشر في إنستقرام</button><button type="button" data-i="${i}">نسخ النص</button></div><p class="steps" id="st${i}" hidden></p>
       <details><summary>عرض النص</summary><pre>${esc(p.caption)}</pre></details></section>`).join("");
-    document.querySelectorAll(".actions button").forEach(b=>b.onclick=()=>copy(m.posts[+b.dataset.i].caption));
+    document.querySelectorAll(".actions button[data-i]").forEach(b=>b.onclick=()=>copy(m.posts[+b.dataset.i].caption));
+    const blobs=m.posts.map(p=>Promise.all(p.files.map(f=>fetch(`posts/${date}/${encodeURIComponent(f)}`).then(r=>r.blob()).then(b=>new File([b],f,{type:"image/png"})))).catch(()=>null));
+    document.querySelectorAll(".actions button[data-share]").forEach(b=>b.onclick=async()=>{
+      const i=+b.dataset.share,p=m.posts[i],st=document.getElementById("st"+i);
+      try{await navigator.clipboard.writeText(p.caption)}catch(e){}
+      const files=await blobs[i];
+      if(files&&navigator.canShare&&navigator.canShare({files})){
+        try{await navigator.share({files});st.hidden=false;st.textContent="نُسخ نص المنشور. في إنستقرام: اختر «منشور»، ثم الصق النص في خانة الوصف واضغط «مشاركة»."}
+        catch(e){if(e.name!=="AbortError"){st.hidden=false;st.textContent="تعذّرت المشاركة؛ نزّل الصور بالأزرار أعلاه."}}
+      }else{st.hidden=false;st.textContent="المشاركة المباشرة تعمل من متصفح الهاتف. على الحاسوب نزّل الصور وانسخ النص، أو افتح هذه الصفحة من هاتفك."}
+    });
   }catch(e){$("#list").innerHTML='<p class="msg">تعذّر تحميل منشورات هذا اليوم.</p>'}
 }
 (async()=>{
